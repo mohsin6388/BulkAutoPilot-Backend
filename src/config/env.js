@@ -347,6 +347,11 @@ const env = {
     }),
   },
 
+  visitslyRegistry: {
+    url: stripSlash(process.env.BULKAUTOPILOT_REGISTRY_URL),
+    secret: String(process.env.BULKAUTOPILOT_REGISTRY_SECRET || "").trim(),
+  },
+
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || null,
     apiKey: process.env.CLOUDINARY_API_KEY || null,
