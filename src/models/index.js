@@ -20,4 +20,5 @@ module.exports = {
   MessageStat: require("./MessageStat"),
   WebhookInbox: require("./WebhookInbox"),
   NumberDailyUsage: require("./NumberDailyUsage"),
+  Payment: require("./Payment"),
 };
