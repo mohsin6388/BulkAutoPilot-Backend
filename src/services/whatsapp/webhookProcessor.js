@@ -20,6 +20,7 @@ const numbers = require("./numberService");
 const { notify } = require("../notifications/notificationService");
 const { emitToOrg } = require("../../sockets/hub");
 const planService = require("../org/planService");
+const { reportError } = require("../notifications/appError");
 
 class RetryLater extends Error {
   constructor(m) { super(m); this.retryLater = true; }
@@ -221,6 +222,8 @@ async function applyRecipientStatus(orgId, msg, status, rank, oldRank, when, err
 
 async function handleFailureSideEffects(org, number, msg, err) {
   const f = sendError({ response: { data: { error: { code: err.code, message: err.message } } } });
+  // campaign failures are listed on the campaign page; a popup per recipient would only be noise
+  if (!msg.campaignId) reportError(org._id, { key: `delivery:${err.code}`, title: "Message not delivered", message: f.message });
   if (f.optOut) await Contact.updateOne({ _id: msg.contactId, orgId: org._id }, { $set: { optedOut: true, optedOutAt: new Date(), optOutSource: "meta_131050" } });
   if (f.kind === "fatal_pause" || f.reconnect || Number(err.code) === 131042) await numbers.flagRuntimeError(number._id, org._id, { code: err.code, message: f.message, reconnect: f.reconnect });
 }

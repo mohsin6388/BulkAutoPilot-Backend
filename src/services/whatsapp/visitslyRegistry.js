@@ -9,7 +9,7 @@ async function register({ phoneNumberId, wabaId, label }) {
   if (!config?.url || !config?.secret) {
     return {
       registered: false,
-      error: "Visitsly registry configuration missing",
+      error: "Incoming messages are not set up: BULKAUTOPILOT_REGISTRY_URL or BULKAUTOPILOT_REGISTRY_SECRET is missing on the server.",
     };
   }
 
@@ -57,10 +57,17 @@ async function register({ phoneNumberId, wabaId, label }) {
       error: String(err.message).slice(0, 180),
     });
 
-    return {
-      registered: false,
-      error: "Visitsly route registration failed",
-    };
+    const status = err.response?.status;
+    const reason =
+      status === 409
+        ? "This number is already connected in Visitsly. Disconnect it there, or use another number."
+        : status === 401
+          ? "Visitsly rejected the secret. BULKAUTOPILOT_REGISTRY_SECRET must be the same on both servers (and both server clocks correct)."
+          : status === 404
+            ? "Visitsly route API not found. Check BULKAUTOPILOT_REGISTRY_URL, and that BULKAUTOPILOT_REGISTRY_SECRET is set on Visitsly."
+            : "Could not reach Visitsly, so incoming messages will not arrive yet. Use 'Check connection' to try again.";
+
+    return { registered: false, error: reason };
   }
 }
 

@@ -19,6 +19,7 @@ const stats = require("../whatsapp/statService");
 const leads = require("../leads/leadService");
 const orgCache = require("../org/orgCache");
 const { emitToOrg } = require("../../sockets/hub");
+const { reportError, aiReason } = require("../notifications/appError");
 
 const HOLD_TEXT = "Thanks for your message! Our team will get back to you shortly.";
 const LIMIT_TEXT = "Thanks for chatting with us! A team member will take over from here and reply soon.";
@@ -84,7 +85,11 @@ async function run(conv, org, startedAt) {
   const contact = await Contact.findOne({ _id: conv.contactId, orgId: org._id });
   if (!contact || contact.optedOut) return clear(conv);
   if (!conversations.windowOpen(conv)) return clear(conv); // 24h window closed: only templates can be sent (manual)
-  if (!chat.available()) { logger.warn("[ai] no AI provider configured"); return clear(conv); }
+  if (!chat.available()) {
+    logger.warn("[ai] no AI provider configured");
+    reportError(org._id, { key: "ai_config", title: "AI reply is not set up", message: "No AI API key is configured on the server, so customers are not getting automatic replies." });
+    return clear(conv);
+  }
 
   const creds = await numbers.getCredentials(conv.numberId, org._id);
   const number = creds?.number;
@@ -172,6 +177,12 @@ async function sendSafe({ org, number, conversation, contact, text, sentTag }) {
 async function onAiFailure(conv, org, number, contact, err, { sendFailed = false } = {}) {
   const failures = (conv.aiFailures || 0) + 1;
   logger.warn("[ai] reply failed", { conversationId: String(conv._id), failures, error: err.message, sendFailed });
+  reportError(org._id, {
+    key: sendFailed ? "ai_send" : "ai_generate",
+    title: sendFailed ? "AI reply could not be sent" : "AI reply failed",
+    // send errors are already friendly (sendService.toApiError); provider errors are translated
+    message: sendFailed ? (err.isOperational ? err.message : "The message could not be sent to WhatsApp.") : aiReason(err),
+  });
   if (sendFailed && (err.code === "OUTSIDE_WINDOW" || err.code === "RECONNECT_REQUIRED")) return clear(conv, { aiFailures: 0 });
   if (failures >= 3) {
     const recentlySent = conv.aiFallbackSentAt && Date.now() - new Date(conv.aiFallbackSentAt).getTime() < FALLBACK_COOLDOWN_MS;

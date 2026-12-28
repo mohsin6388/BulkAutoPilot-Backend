@@ -68,7 +68,7 @@ async function groq({ system, messages, maxTokens }) {
 async function gemini({ system, messages, maxTokens }) {
   const c = env.ai.gemini;
   if (!c.apiKey) throw new AiError("Gemini is not configured", { retryable: false });
-  const models = c.models.length ? c.models : ["gemini-2.5-flash"];
+  const models = c.models.length ? c.models : ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
   let last;
   for (const model of models) {
     const key = `gemini:${model}`;

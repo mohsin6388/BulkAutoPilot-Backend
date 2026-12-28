@@ -278,7 +278,7 @@ const env = {
     },
     gemini: {
       apiKey: String(process.env.GEMINI_API_KEY || "").trim() || null,
-      models: list((process.env.GEMINI_MODEL || "").replace(/\s+/g, ",")),
+      models: list((process.env.GEMINI_MODELS || process.env.GEMINI_MODEL || "").replace(/\s+/g, ",")),
       timeoutMs: intOf(process.env.GEMINI_TIMEOUT_MS, 25000, { min: 3000 }),
     },
     groq: {
@@ -286,7 +286,7 @@ const env = {
       model: String(process.env.GROQ_MODEL || "").trim(),
       timeoutMs: intOf(process.env.GROQ_TIMEOUT_MS, 20000, { min: 3000 }),
     },
-    maxOutputTokens: intOf(process.env.AI_MAX_OUTPUT_TOKENS, 700, {
+    maxOutputTokens: intOf(process.env.AI_MAX_OUTPUT_TOKENS, 2048, {
       min: 100,
       max: 4000,
     }),

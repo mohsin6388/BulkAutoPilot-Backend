@@ -1196,7 +1196,14 @@ async function completeEmbedded({ org, user, attemptId, phoneNumberId, pin }) {
 
     const fresh = await WhatsAppNumber.findById(saved._id);
 
+    const warnings = [];
+    if (!sub.subscribed && !sub.skipped)
+      warnings.push(sub.error || "Webhook subscription could not be created.");
+    if (env.meta.forwardedWebhookEnabled && !registry.registered)
+      warnings.push(registry.error);
+
     return {
+      warnings,
       number: fresh.toSafe(),
       webhook: sub,
       coexistence,
@@ -1489,6 +1496,12 @@ async function healthCheck(numberId, orgId) {
     add("webhook", false, connectError(err).message);
   }
 
+  // Without this route Visitsly keeps the number's messages. Registering is idempotent, so it also repairs it.
+  if (env.meta.forwardedWebhookEnabled) {
+    const route = await registerVisitslyRoute({ phoneNumberId: n.phoneNumberId, wabaId: n.wabaId, orgId });
+    add("route", route.registered, route.registered ? "Incoming messages are routed to this app." : route.error);
+  }
+
   add(
     "payment",
     !n.paymentIssue,
@@ -1672,7 +1685,13 @@ async function resubscribe(numberId, orgId) {
       },
     );
 
-    return { subscribed: true, overrideActive: r.overrideActive };
+    const warnings = [];
+    if (env.meta.forwardedWebhookEnabled) {
+      const route = await registerVisitslyRoute({ phoneNumberId: creds.number.phoneNumberId, wabaId: creds.number.wabaId, orgId });
+      if (!route.registered) warnings.push(route.error);
+    }
+
+    return { subscribed: true, overrideActive: r.overrideActive, warnings };
   } catch (err) {
     throwMeta(err);
   }
