@@ -22,7 +22,7 @@ const EDITABLE = ["draft"];
 const serialize = (c) => ({
   id: String(c._id), name: c.name, status: c.status, templateId: String(c.templateId), numberId: String(c.numberId),
   template: c.templateSnapshot ? { name: c.templateSnapshot.name, language: c.templateSnapshot.language, category: c.templateSnapshot.category, variableCount: c.templateSnapshot.variableCount } : undefined,
-  audience: c.audience, variableMap: c.variableMap, headerMediaUrl: c.headerMediaUrl, followUpRuleId: c.followUpRuleId ? String(c.followUpRuleId) : null,
+  audience: c.audience, variableMap: c.variableMap, dailyLimit: c.dailyLimit || 0, headerMediaUrl: c.headerMediaUrl, followUpRuleId: c.followUpRuleId ? String(c.followUpRuleId) : null,
   scheduledAt: c.scheduledAt, startedAt: c.startedAt, completedAt: c.completedAt, pausedReason: c.pausedReason, lastError: c.lastError?.message ? c.lastError : undefined,
   confirmOptIn: c.confirmOptIn, counters: c.counters, clonedFrom: c.clonedFrom ? String(c.clonedFrom) : undefined, createdAt: c.createdAt, updatedAt: c.updatedAt,
 });
@@ -81,7 +81,7 @@ async function create(org, user, data) {
   await checkReadyToSave(org, data, tpl);
   const c = await Campaign.create({
     orgId: org._id, name: data.name, templateId: tpl._id, templateSnapshot: snapshotOf(tpl), numberId: data.numberId, audience: data.audience,
-    variableMap: data.variableMap, headerMediaUrl: data.headerMediaUrl, followUpRuleId: data.followUpRuleId || null, createdBy: user._id, status: "draft",
+    variableMap: data.variableMap, dailyLimit: data.dailyLimit || 0, headerMediaUrl: data.headerMediaUrl, followUpRuleId: data.followUpRuleId || null, createdBy: user._id, status: "draft",
   });
   return serialize(c);
 }
@@ -96,10 +96,10 @@ async function update(org, id, data) {
   planService.assertWritable(org);
   const c = await get(org._id, id);
   if (!EDITABLE.includes(c.status)) throw ApiError.conflict("Only draft campaigns can be edited. Clone it to make changes.", null, "NOT_EDITABLE");
-  const merged = { name: c.name, templateId: c.templateId, numberId: c.numberId, audience: c.audience, variableMap: c.variableMap, headerMediaUrl: c.headerMediaUrl, followUpRuleId: c.followUpRuleId, ...data };
+  const merged = { name: c.name, templateId: c.templateId, numberId: c.numberId, audience: c.audience, variableMap: c.variableMap, dailyLimit: c.dailyLimit, headerMediaUrl: c.headerMediaUrl, followUpRuleId: c.followUpRuleId, ...data };
   const { tpl } = await loadTemplateAndNumber(org, merged.templateId, merged.numberId);
   await checkReadyToSave(org, merged, tpl);
-  Object.assign(c, { name: merged.name, templateId: tpl._id, templateSnapshot: snapshotOf(tpl), numberId: merged.numberId, audience: merged.audience, variableMap: merged.variableMap, headerMediaUrl: merged.headerMediaUrl, followUpRuleId: merged.followUpRuleId || null });
+  Object.assign(c, { name: merged.name, templateId: tpl._id, templateSnapshot: snapshotOf(tpl), numberId: merged.numberId, audience: merged.audience, variableMap: merged.variableMap, dailyLimit: merged.dailyLimit || 0, headerMediaUrl: merged.headerMediaUrl, followUpRuleId: merged.followUpRuleId || null });
   await c.save();
   return serialize(c);
 }
@@ -127,7 +127,7 @@ async function clone(org, user, id) {
   const c = await get(org._id, id);
   const copy = await Campaign.create({
     orgId: org._id, name: `${c.name} (copy)`.slice(0, 160), templateId: c.templateId, templateSnapshot: c.templateSnapshot, numberId: c.numberId, audience: c.audience,
-    variableMap: c.variableMap, headerMediaUrl: c.headerMediaUrl, followUpRuleId: c.followUpRuleId, clonedFrom: c._id, createdBy: user._id, status: "draft",
+    variableMap: c.variableMap, dailyLimit: c.dailyLimit, headerMediaUrl: c.headerMediaUrl, followUpRuleId: c.followUpRuleId, clonedFrom: c._id, createdBy: user._id, status: "draft",
   });
   return serialize(copy);
 }
@@ -181,6 +181,9 @@ async function materialize(campaignId) {
     let batch = [];
     let seq = 0;
     let skippedMissing = 0;
+    // daily split: contact #N goes on day floor(N / dailyLimit), same time of day as the start
+    const startAt = Math.max(Date.now(), c.scheduledAt?.getTime() || 0);
+    let queued = 0;
     const flush = async () => {
       if (!batch.length) return;
       try { await CampaignRecipient.insertMany(batch, { ordered: false }); }
@@ -195,7 +198,8 @@ async function materialize(campaignId) {
       if (skip) skippedMissing += 1;
       batch.push({
         orgId: c.orgId, campaignId: c._id, contactId: contact._id, numberId: c.numberId, phone: contact.phone, name: contact.name || "", params, headerParams, seq,
-        status: skip ? "skipped" : "pending", skipReason: skip ? "missing_variable" : undefined, nextRunAt: new Date(),
+        status: skip ? "skipped" : "pending", skipReason: skip ? "missing_variable" : undefined,
+        nextRunAt: new Date(startAt + (c.dailyLimit && !skip ? Math.floor(queued++ / c.dailyLimit) * 86400000 : 0)),
       });
       if (batch.length >= 1000) await flush();
     }
@@ -241,7 +245,12 @@ async function resume(org, id) {
   const number = await WhatsAppNumber.findOne({ _id: c.numberId, orgId: org._id });
   if (!number || number.status !== "connected" || number.sendPaused) throw ApiError.badRequest(number?.sendPausedReason || "This WhatsApp number cannot send right now. Reconnect or fix it first.", null, "NUMBER_UNAVAILABLE");
   const upd = await Campaign.findOneAndUpdate({ _id: c._id, orgId: org._id, status: "paused" }, { $set: { status: c.prepared ? "running" : "scheduled", pausedReason: "" } }, { new: true });
-  await CampaignRecipient.updateMany({ campaignId: c._id, status: "paused" }, { $set: { status: "pending", nextRunAt: new Date() } });
+  if (c.dailyLimit) {
+    // keep the daily split: move the remaining days forward by the whole days spent paused
+    const first = await CampaignRecipient.findOne({ campaignId: c._id, status: "paused" }).sort({ nextRunAt: 1 }).select("nextRunAt").lean();
+    const shift = first ? Math.max(0, Math.floor((Date.now() - first.nextRunAt.getTime()) / 86400000)) * 86400000 : 0;
+    await CampaignRecipient.updateMany({ campaignId: c._id, status: "paused" }, [{ $set: { status: "pending", nextRunAt: { $add: ["$nextRunAt", shift] } } }]);
+  } else await CampaignRecipient.updateMany({ campaignId: c._id, status: "paused" }, { $set: { status: "pending", nextRunAt: new Date() } });
   emitToOrg(org._id, "campaign:update", { id: String(c._id), status: upd.status });
   return serialize(upd);
 }
@@ -275,6 +284,12 @@ async function retryFailed(org, id) {
   const n = await CampaignRecipient.countDocuments(filter);
   if (!n) return { requeued: 0 };
   const r = await CampaignRecipient.updateMany(filter, { $set: { status: c.status === "paused" ? "paused" : "pending", attempts: 0, nextRunAt: new Date() }, $unset: { sendStartedAt: 1, errorCode: 1, errorMessage: 1 } });
+  if (c.dailyLimit && c.status !== "paused") {
+    // retries also respect "contacts per day"
+    const rows = await CampaignRecipient.find({ campaignId: c._id, status: "pending", attempts: 0, sendStartedAt: { $exists: false }, nextRunAt: { $lte: new Date() } }).sort({ seq: 1 }).select("_id").lean();
+    const ops = rows.map((x, i) => ({ updateOne: { filter: { _id: x._id, status: "pending" }, update: { $set: { nextRunAt: new Date(Date.now() + Math.floor(i / c.dailyLimit) * 86400000) } } } }));
+    if (ops.length) await CampaignRecipient.bulkWrite(ops);
+  }
   await Campaign.updateOne({ _id: c._id }, { $set: { status: c.status === "completed" ? "running" : c.status, completedAt: null }, $inc: { "counters.pending": r.modifiedCount, "counters.failed": -r.modifiedCount } });
   return { requeued: r.modifiedCount };
 }

@@ -25,6 +25,7 @@ const base = {
   numberId: objectId,
   audience,
   variableMap,
+  dailyLimit: z.number().int().min(0).max(5000).optional(), // 0 = no daily split
   headerMediaUrl: z.string().url().max(2000).optional(),
   followUpRuleId: objectId.nullish(),
 };

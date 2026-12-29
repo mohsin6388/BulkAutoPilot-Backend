@@ -52,8 +52,12 @@ async function findOrCreateInbound(orgId, phone, name) {
   }
 }
 
-async function list(orgId, { page, limit, search, tag, optedOut, isLead }) {
+async function list(orgId, { page, limit, search, tag, optedOut, isLead, delivery }) {
   const filter = { orgId };
+  if (delivery) {
+    const sentIds = await require("../../models").CampaignRecipient.distinct("contactId", { orgId, sentAt: { $exists: true } });
+    filter._id = delivery === "sent" ? { $in: sentIds } : { $nin: sentIds };
+  }
   if (tag) filter.tags = String(tag).toLowerCase();
   if (typeof optedOut === "boolean") filter.optedOut = optedOut;
   if (typeof isLead === "boolean") filter.isLead = isLead;

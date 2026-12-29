@@ -31,6 +31,7 @@ const schema = new mongoose.Schema(
     headerMediaUrl: String, // per-campaign media override for IMAGE/VIDEO/DOCUMENT headers
     status: { type: String, enum: STATUSES, default: "draft" },
     scheduledAt: Date,
+    dailyLimit: { type: Number, default: 0, min: 0, max: 5000 }, // contacts per day, 0 = all at once
     scheduleTimezone: String,
     startedAt: Date,
     completedAt: Date,
