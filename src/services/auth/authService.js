@@ -238,7 +238,9 @@ async function me(user, org) {
   const numbers = await WhatsAppNumber.find({ orgId: org._id }).select("status displayPhone").lean();
   return {
     user: user.toSafe(),
+    isAppOwner: require("../../middlewares/appOwner").isAppOwner(user),
     organization: {
+      lifetimeFreeAccess: org.lifetimeFreeAccess === true,
       id: String(org._id),
       name: org.name,
       country: org.country,

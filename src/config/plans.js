@@ -75,6 +75,7 @@ function getPlan(code) {
 
 /** Effective limits for an organization: plan defaults + per-organization overrides (operator-set). */
 function limitsFor(org) {
+  if (org?.lifetimeFreeAccess === true) return { ...getPlan("enterprise").limits }; // highest tier, never expires
   const base = { ...getPlan(org?.plan).limits };
   const over = org?.limitOverrides || {};
   for (const key of Object.keys(base)) {

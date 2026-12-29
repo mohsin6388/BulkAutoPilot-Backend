@@ -8,6 +8,7 @@ const isTrial = (org) => org.plan === "trial";
 
 /** active | trial_expired | plan_expired */
 function subscriptionState(org, now = new Date()) {
+  if (org.lifetimeFreeAccess === true) return { state: "active", expiresAt: null, daysLeft: null, lifetime: true };
   if (isTrial(org)) {
     const ends = org.trialEndsAt ? new Date(org.trialEndsAt) : null;
     const expired = !!ends && ends.getTime() <= now.getTime();

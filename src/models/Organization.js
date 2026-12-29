@@ -8,6 +8,7 @@ const orgSchema = new mongoose.Schema(
     country: { type: String, default: "IN", uppercase: true }, // default country for phone normalization
     timezone: { type: String, default: "Asia/Kolkata" },
 
+    lifetimeFreeAccess: { type: Boolean, default: false },
     plan: { type: String, enum: ["trial", "starter", "growth", "enterprise"], default: "trial" },
     trialEndsAt: Date,
     planExpiresAt: { type: Date, default: null }, // null = no expiry (paid plans are set manually until billing exists)

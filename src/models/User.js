@@ -12,6 +12,7 @@ const userSchema = new mongoose.Schema(
     passwordHash: { type: String, select: false, default: null },
     role: { type: String, enum: ROLES, default: "owner" },
     isActive: { type: Boolean, default: true },
+    lifetimeFreeAccess: { type: Boolean, default: false },
     emailVerified: { type: Boolean, default: false },
     tokenVersion: { type: Number, default: 0 },
     lastLoginAt: Date,

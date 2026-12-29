@@ -9,7 +9,7 @@
     "start": "node server.js",
     "start:worker": "node worker.js",
     "dev": "nodemon server.js",
-    "test": "node --test test/unit/*.test.js test/integration/*.test.js",
+    "test": "node --test test/unit/*.test.js test/integration/*.test.js test/lifetime.test.js",
     "test:unit": "node --test test/unit/*.test.js",
     "test:integration": "node --test test/integration/*.test.js",
     "set-plan": "node src/scripts/setPlan.js",
@@ -29,13 +29,13 @@
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "libphonenumber-js": "^1.11.0",
-    "mongoose": "^8.3.0",
+    "mongoose": "^9.14.1",
     "morgan": "^1.10.0",
     "multer": "^2.5.0",
     "papaparse": "^5.4.1",
     "socket.io": "^4.8.3",
     "winston": "^3.13.0",
-    "zod": "^3.22.4"
+    "zod": "^4.6.7"
   },
   "optionalDependencies": {
     "@socket.io/redis-adapter": "^8.3.0",

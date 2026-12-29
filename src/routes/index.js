@@ -13,6 +13,7 @@ router.use("/followups", require("./followUpRoutes"));
 router.use("/inbox", require("./inboxRoutes"));
 router.use("/ai", require("./aiRoutes"));
 router.use("/leads", require("./leadRoutes"));
+router.use("/owner", require("./ownerRoutes"));
 router.use("/billing", require("./billingRoutes"));
 router.use("/", require("./miscRoutes")); // /dashboard /notifications /team /settings
 

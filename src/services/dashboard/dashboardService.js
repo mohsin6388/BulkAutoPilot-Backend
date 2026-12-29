@@ -50,7 +50,7 @@ async function get(org, q) {
         .sort({ day: 1 })
         .lean(),
       Organization.findById(orgId)
-        .select("counters automationEnabled plan trialEndsAt")
+        .select("counters automationEnabled plan trialEndsAt lifetimeFreeAccess")
         .lean(),
       Campaign.countDocuments({
         orgId,
