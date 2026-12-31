@@ -54,11 +54,14 @@ module.exports = function tenantScopePlugin(schema) {
   });
 
   // insertMany skips document validation hooks: stamp here too.
-  schema.pre("insertMany", function stampMany(next, docs) {
+  schema.pre("insertMany", function stampMany(...args) {
+    // works with both hook styles: (next, docs) on Mongoose 8 and (docs) on newer versions
+    const docs = args.find(Array.isArray);
+    const next = args.find((a) => typeof a === "function");
     const orgId = tenantContext.orgId();
     if (orgId && Array.isArray(docs)) {
       for (const d of docs) if (d && d.orgId === undefined) d.orgId = orgId;
     }
-    next();
+    if (next) next();
   });
 };
